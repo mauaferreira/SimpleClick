@@ -45,9 +45,10 @@ const PRIORITY_COLORS: Record<string, string> = {
 };
 
 export default function TaskDetail() {
-  const [, params] = useRoute("/tasks/:projectId/:taskId");
+  const [, params] = useRoute("/espacos/:espacoId/listas/:projectId/tarefas/:taskId");
   const [, navigate] = useLocation();
   const projectId = parseInt(params?.projectId || "0");
+  const espacoId = parseInt(params?.espacoId || "0");
   const taskId = parseInt(params?.taskId || "0");
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -64,10 +65,7 @@ export default function TaskDetail() {
     { enabled: taskId > 0 }
   );
 
-  const { data: members } = trpc.projects.getMembers.useQuery(
-    { projectId },
-    { enabled: projectId > 0 }
-  );
+  const { data: users } = trpc.users.list.useQuery();
 
   const updateTaskMutation = trpc.tasks.update.useMutation({
     onSuccess: () => {
@@ -120,7 +118,7 @@ export default function TaskDetail() {
     try {
       await deleteTaskMutation.mutateAsync({ taskId });
       toast.success("Tarefa excluída!");
-      navigate(`/tasks?projectId=${projectId}`);
+      navigate(`/espacos/${espacoId}/listas/${projectId}`);
     } catch (error: any) {
       toast.error(error.message || "Erro ao excluir tarefa");
     }
@@ -137,7 +135,7 @@ export default function TaskDetail() {
   if (!task) {
     return (
       <div className="p-8 space-y-4">
-        <Link href={`/tasks?projectId=${projectId}`}>
+        <Link href={`/espacos/${espacoId}/listas/${projectId}`}>
           <Button variant="outline">
             <ArrowLeft className="mr-2 h-4 w-4" />
             Voltar
@@ -152,16 +150,16 @@ export default function TaskDetail() {
     );
   }
 
-  const assignedMember = members?.find((m: any) => m.id === task.assignedToId);
+  const assignedUser = users?.find((u: any) => u.id === task.assignedToId);
 
   return (
     <div className="space-y-6 p-8 max-w-6xl mx-auto">
-      {/* Header */}
+      {/* Header and Actions */}
       <div className="flex items-center justify-between">
-        <Link href={`/tasks?projectId=${projectId}`}>
-          <Button variant="outline" size="sm">
+        <Link href={`/espacos/${espacoId}/listas/${projectId}`}>
+          <Button variant="ghost" className="pl-0 hover:bg-transparent">
             <ArrowLeft className="mr-2 h-4 w-4" />
-            Voltar
+            Voltar para Lista
           </Button>
         </Link>
         <Button
@@ -171,7 +169,7 @@ export default function TaskDetail() {
           disabled={deleteTaskMutation.isPending}
         >
           <Trash2 className="mr-2 h-4 w-4" />
-          Excluir
+          Excluir Tarefa
         </Button>
       </div>
 
@@ -371,15 +369,15 @@ export default function TaskDetail() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">Sem responsável</SelectItem>
-                  {members?.map((m: any) => (
-                    <SelectItem key={m.id} value={m.id.toString()}>
-                      {m.name}
+                  {users?.map((u: any) => (
+                    <SelectItem key={u.id} value={u.id.toString()}>
+                      {u.name}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-              {assignedMember && (
-                <p className="text-xs text-muted-foreground mt-1.5">👤 {assignedMember.name}</p>
+              {assignedUser && (
+                <p className="text-xs text-muted-foreground mt-1.5">👤 {assignedUser.name}</p>
               )}
             </CardContent>
           </Card>

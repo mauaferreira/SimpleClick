@@ -61,9 +61,10 @@ const formatDate = (date: string | Date) => {
 
 export default function ProjectKanban() {
   const { user } = useAuth();
-  const [, params] = useRoute("/projects/:projectId/kanban");
+  const [, params] = useRoute("/espacos/:espacoId/listas/:projectId/kanban");
   const [, navigate] = useLocation();
   const projectId = params?.projectId ? parseInt(params.projectId) : null;
+  const espacoId = params?.espacoId ? parseInt(params.espacoId) : null;
 
   const [openDialog, setOpenDialog] = useState(false);
   const [draggedTask, setDraggedTask] = useState<any>(null);
@@ -205,7 +206,7 @@ export default function ProjectKanban() {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => navigate("/projects")}
+            onClick={() => navigate(`/espacos/${espacoId}/listas/${projectId}`)}
           >
             <ChevronLeft className="h-4 w-4" />
           </Button>
@@ -226,7 +227,7 @@ export default function ProjectKanban() {
           <DialogContent>
             <DialogHeader>
               <DialogTitle>Criar Nova Tarefa</DialogTitle>
-              <DialogDescription>Adicione uma nova tarefa ao projeto</DialogDescription>
+              <DialogDescription>Adicione uma nova tarefa à lista</DialogDescription>
             </DialogHeader>
             <div className="space-y-4">
               <div>
@@ -335,20 +336,21 @@ export default function ProjectKanban() {
               {tasksByStatus[status].map((task: any) => (
                 <div
                   key={task.id}
+                  className={`p-3 rounded-md border shadow-sm cursor-grab active:cursor-grabbing bg-card hover:border-accent/40 ${
+                    draggedTask?.id === task.id ? "opacity-50" : "opacity-100"
+                  } ${isOverdue(task.dueDate) && task.status !== "done" ? "border-red-200" : "border-border"}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    navigate(`/espacos/${espacoId}/listas/${projectId}/tarefas/${task.id}`);
+                  }}
                   draggable
                   onDragStart={(e) => handleDragStart(e, task)}
                   onDragEnd={() => setDraggedTask(null)}
-                  className={`rounded-lg border p-3 bg-white cursor-move hover:shadow-md transition-all ${
-                    draggedTask?.id === task.id ? "opacity-50 shadow-lg" : ""
-                  }`}
                 >
-                  <div 
-                    className="space-y-2 cursor-pointer"
-                    onClick={() => navigate(`/tasks/${projectId}/${task.id}`)}
-                  >
+                  <div className="space-y-2">
                     <div className="flex items-start gap-2">
                       <GripVertical className="h-4 w-4 mt-1 text-muted-foreground flex-shrink-0" />
-                      <div className="flex-1 cursor-pointer">
+                      <div className="flex-1">
                         <p className="font-medium text-sm text-foreground line-clamp-2 hover:text-accent hover:underline decoration-1 underline-offset-2 transition-colors">
                           {task.title}
                         </p>

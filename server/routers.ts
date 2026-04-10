@@ -36,6 +36,19 @@ import {
   getUserCapacityByPeriod,
   setUserCapacity,
   calculateUserWorkload,
+  calculateTeamWorkload,
+  // Espaços
+  createEspaco,
+  getUserEspacos,
+  getAllEspacos,
+  getEspacoById,
+  updateEspaco,
+  deleteEspaco,
+  getEspacoMembros,
+  addEspacoMembro,
+  removeEspacoMembro,
+  getEspacoListas,
+  createLista,
 } from "./db";
 import { z } from "zod";
 
@@ -328,6 +341,10 @@ export const appRouter = router({
     calculateUserWorkload: protectedProcedure
       .input(z.object({ userId: z.number(), startDate: z.date(), endDate: z.date() }))
       .query(({ input }) => calculateUserWorkload(input.userId, input.startDate, input.endDate)),
+
+    calculateTeamWorkload: protectedProcedure
+      .input(z.object({ startDate: z.date(), endDate: z.date() }))
+      .query(({ input }) => calculateTeamWorkload(input.startDate, input.endDate)),
   }),
 
   /**
@@ -335,6 +352,117 @@ export const appRouter = router({
    */
   dashboard: router({
     getStats: protectedProcedure.query(({ ctx }) => getUserDashboardStats(ctx.user.id)),
+  }),
+
+  /**
+   * Espaços Router
+   */
+  espacos: router({
+    // List only espacos the current user belongs to
+    list: protectedProcedure.query(({ ctx }) => getUserEspacos(ctx.user.id)),
+
+    // Admin only: list all espacos
+    listAll: protectedProcedure.query(({ ctx }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN', message: 'Apenas administradores podem ver todos os espaços' });
+      return getAllEspacos();
+    }),
+
+    getById: protectedProcedure
+      .input(z.object({ espacoId: z.number() }))
+      .query(({ input }) => getEspacoById(input.espacoId)),
+
+    // Only admins can create espacos
+    create: protectedProcedure
+      .input(z.object({
+        name: z.string().min(1, 'Nome é obrigatório'),
+        description: z.string().optional(),
+        color: z.string().optional(),
+      }))
+      .mutation(({ input, ctx }) => {
+        if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN', message: 'Apenas administradores podem criar espaços' });
+        return createEspaco(input, ctx.user.id);
+      }),
+
+    update: protectedProcedure
+      .input(z.object({
+        espacoId: z.number(),
+        name: z.string().min(1).optional(),
+        description: z.string().optional(),
+        color: z.string().optional(),
+      }))
+      .mutation(async ({ input, ctx }) => {
+        const espaco = await getEspacoById(input.espacoId);
+        if (!espaco) throw new TRPCError({ code: 'NOT_FOUND' });
+        if (espaco.ownerId !== ctx.user.id && ctx.user.role !== 'admin') {
+          throw new TRPCError({ code: 'FORBIDDEN', message: 'Apenas o dono ou admins podem editar este espaço' });
+        }
+        return updateEspaco(input.espacoId, { name: input.name, description: input.description, color: input.color });
+      }),
+
+    delete: protectedProcedure
+      .input(z.object({ espacoId: z.number() }))
+      .mutation(async ({ input, ctx }) => {
+        const espaco = await getEspacoById(input.espacoId);
+        if (!espaco) throw new TRPCError({ code: 'NOT_FOUND' });
+        if (espaco.ownerId !== ctx.user.id && ctx.user.role !== 'admin') {
+          throw new TRPCError({ code: 'FORBIDDEN', message: 'Apenas o dono ou admins podem excluir este espaço' });
+        }
+        return deleteEspaco(input.espacoId);
+      }),
+
+    getMembers: protectedProcedure
+      .input(z.object({ espacoId: z.number() }))
+      .query(({ input }) => getEspacoMembros(input.espacoId)),
+
+    addMember: protectedProcedure
+      .input(z.object({
+        espacoId: z.number(),
+        userId: z.number(),
+        role: z.enum(['owner', 'admin', 'member']).default('member'),
+      }))
+      .mutation(async ({ input, ctx }) => {
+        const espaco = await getEspacoById(input.espacoId);
+        if (!espaco) throw new TRPCError({ code: 'NOT_FOUND' });
+        if (espaco.ownerId !== ctx.user.id && ctx.user.role !== 'admin') {
+          throw new TRPCError({ code: 'FORBIDDEN' });
+        }
+        return addEspacoMembro(input.espacoId, input.userId, input.role);
+      }),
+
+    removeMember: protectedProcedure
+      .input(z.object({ espacoId: z.number(), userId: z.number() }))
+      .mutation(async ({ input, ctx }) => {
+        const espaco = await getEspacoById(input.espacoId);
+        if (!espaco) throw new TRPCError({ code: 'NOT_FOUND' });
+        if (espaco.ownerId !== ctx.user.id && ctx.user.role !== 'admin') {
+          throw new TRPCError({ code: 'FORBIDDEN' });
+        }
+        return removeEspacoMembro(input.espacoId, input.userId);
+      }),
+
+    getListas: protectedProcedure
+      .input(z.object({ espacoId: z.number() }))
+      .query(({ input }) => getEspacoListas(input.espacoId)),
+
+    createLista: protectedProcedure
+      .input(z.object({
+        espacoId: z.number(),
+        name: z.string().min(1, 'Nome da lista é obrigatório'),
+        description: z.string().optional(),
+      }))
+      .mutation(async ({ input, ctx }) => {
+        const espaco = await getEspacoById(input.espacoId);
+        if (!espaco) throw new TRPCError({ code: 'NOT_FOUND' });
+        const membros = await getEspacoMembros(input.espacoId);
+        const userRole = membros.find(m => m.userId === ctx.user.id)?.role;
+        if (!userRole && ctx.user.role !== 'admin') {
+          throw new TRPCError({ code: 'FORBIDDEN', message: 'Você não é membro deste espaço' });
+        }
+        if (userRole === 'member' && ctx.user.role !== 'admin') {
+          throw new TRPCError({ code: 'FORBIDDEN', message: 'Apenas donos e admins do espaço podem criar listas' });
+        }
+        return createLista({ name: input.name, description: input.description, espacoId: input.espacoId, ownerId: ctx.user.id });
+      }),
   }),
 });
 

@@ -33,19 +33,19 @@ export default function Home() {
       {/* Header */}
       <div>
         <h1 className="text-3xl font-bold text-foreground">Bem-vindo, {user?.name || "Usuário"}!</h1>
-        <p className="mt-2 text-muted-foreground">Aqui está um resumo de seus projetos e tarefas</p>
+        <p className="mt-2 text-muted-foreground">Aqui está um resumo de suas listas e tarefas</p>
       </div>
 
       {/* Stats Grid */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Projetos Ativos</CardTitle>
+            <CardTitle className="text-sm font-medium">Listas Ativas</CardTitle>
             <Zap className="h-4 w-4 text-accent" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{stats?.activeProjects || 0}</div>
-            <p className="text-xs text-muted-foreground">Projetos em andamento</p>
+            <p className="text-xs text-muted-foreground">Listas de tarefas em andamento</p>
           </CardContent>
         </Card>
 
@@ -87,16 +87,13 @@ export default function Home() {
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Começar</CardTitle>
-            <CardDescription>Acesse seus projetos e tarefas</CardDescription>
+            <CardTitle>Navegação</CardTitle>
+            <CardDescription>Acesse facilmente o que você precisa</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-2">
-            <Link href="/projects">
-              <Button className="w-full">Ver Projetos</Button>
-            </Link>
-            <Link href="/tasks">
-              <Button variant="outline" className="w-full">Ver Tarefas</Button>
-            </Link>
+          <CardContent className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              Utilize o menu lateral para navegar entre seus <strong>Espaços</strong> e <strong>Listas</strong>. Você pode expandir ou recolher os espaços para visualizar as listas em seu interior.
+            </p>
           </CardContent>
         </Card>
 
@@ -107,7 +104,7 @@ export default function Home() {
           </CardHeader>
           <CardContent>
             <ul className="space-y-2 text-sm text-muted-foreground">
-              <li>✓ Organize tarefas por projetos</li>
+              <li>✓ Organize tarefas em Listas separadas</li>
               <li>✓ Use subtarefas para detalhar</li>
               <li>✓ Acompanhe progresso visual</li>
               <li>✓ Atribua responsáveis</li>

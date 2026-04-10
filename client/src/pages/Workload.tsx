@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,22 +17,27 @@ export default function Workload() {
   // Get all users
   const { data: users = [] } = trpc.users.list.useQuery();
 
+  const { startDate, endDate } = useMemo(() => {
+    const start = new Date();
+    const end = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    return { startDate: start, endDate: end };
+  }, []);
+
   // Get workload calculation
   const { data: workload, isLoading: isLoadingWorkload, refetch: refetchWorkload } = trpc.workload.calculateUserWorkload.useQuery(
     {
       userId: selectedUserId ? parseInt(selectedUserId) : 0,
-      startDate: new Date(),
-      endDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      startDate,
+      endDate,
     },
     { enabled: !!selectedUserId }
   );
 
   // Get all users workload for team view
-  const { data: teamWorkload = [] } = trpc.workload.calculateUserWorkload.useQuery(
+  const { data: teamWorkload = [], isLoading: isLoadingTeam } = trpc.workload.calculateTeamWorkload.useQuery(
     {
-      userId: 0,
-      startDate: new Date(),
-      endDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      startDate,
+      endDate,
     },
     { enabled: viewMode === "team" }
   );
@@ -59,8 +64,8 @@ export default function Workload() {
       userId: parseInt(selectedUserId),
       period: selectedPeriod,
       availableHours: parseFloat(availableHours),
-      startDate: new Date(),
-      endDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      startDate,
+      endDate,
     });
   };
 
@@ -87,11 +92,11 @@ export default function Workload() {
     { name: "Comprometido", value: workload.committed, fill: "#f59e0b" },
   ] : [];
 
-  // Prepare team chart data
-  const teamChartData = users.map((user: any) => ({
-    name: user.name || `Usuário ${user.id}`,
-    available: 40, // Default capacity
-    committed: Math.random() * 50, // Mock data
+  // Prepare team chart data using real data from teamWorkload
+  const teamChartData = teamWorkload.map((tw: any) => ({
+    name: tw.user.name || `Usuário ${tw.user.id}`,
+    available: tw.workload.available,
+    committed: tw.workload.committed,
   }));
 
   return (
@@ -170,7 +175,7 @@ export default function Workload() {
                       <label className="text-sm font-medium">Horas Disponíveis</label>
                       <Input
                         type="number"
-                        placeholder="Ex: 40"
+                        placeholder={`Atual: ${workload?.available ?? 0}h`}
                         value={availableHours}
                         onChange={(e) => setAvailableHours(e.target.value)}
                         step="0.5"
@@ -373,30 +378,38 @@ export default function Workload() {
                 {/* Team Summary Table */}
                 <div>
                   <h3 className="text-sm font-medium mb-4">Resumo por Usuário</h3>
-                  <div className="space-y-2">
-                    {users.map((user: any) => (
-                      <div key={user.id} className="flex items-center justify-between p-3 border rounded-lg">
-                        <div>
-                          <p className="font-medium">{user.name || `Usuário ${user.id}`}</p>
-                          <p className="text-xs text-muted-foreground">{user.email}</p>
+                  {isLoadingTeam ? (
+                    <div className="flex justify-center py-6">
+                      <Loader2 className="w-6 h-6 animate-spin text-accent" />
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {teamWorkload.map((tw: any) => (
+                        <div key={tw.user.id} className="flex items-center justify-between p-3 border rounded-lg">
+                          <div>
+                            <p className="font-medium">{tw.user.name || `Usuário ${tw.user.id}`}</p>
+                            <p className="text-xs text-muted-foreground">{tw.user.email}</p>
+                          </div>
+                          <div className="flex items-center gap-4">
+                            <div className="text-right">
+                              <p className="text-sm font-medium">{tw.workload.available}h disponíveis</p>
+                              <p className="text-xs text-muted-foreground">Capacidade</p>
+                            </div>
+                            <div className="text-right">
+                              <p className="text-sm font-medium">{tw.workload.committed}h comprometidas</p>
+                              <p className="text-xs text-muted-foreground">Alocadas</p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              {getStatusIcon(tw.workload)}
+                              <span className={`text-sm font-medium ${getHealthColor(tw.workload)}`}>
+                                {tw.workload.overloaded ? "Sobrecarregado" : "Balanceado"}
+                              </span>
+                            </div>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-4">
-                          <div className="text-right">
-                            <p className="text-sm font-medium">40h disponíveis</p>
-                            <p className="text-xs text-muted-foreground">Capacidade</p>
-                          </div>
-                          <div className="text-right">
-                            <p className="text-sm font-medium">28h comprometidas</p>
-                            <p className="text-xs text-muted-foreground">Alocadas</p>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <CheckCircle className="w-5 h-5 text-green-500" />
-                            <span className="text-sm font-medium text-green-600">Balanceado</span>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             </CardContent>

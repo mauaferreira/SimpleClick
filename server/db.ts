@@ -1,7 +1,7 @@
 import { eq, inArray, and } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/libsql";
 import { createClient, Client } from "@libsql/client";
-import { InsertUser, users, projects, tasks, subtasks, projectMembers, comments, tasksWorkload, userCapacity, User, Project, Task, Subtask, ProjectMember, Comment, TaskWorkload, UserCapacity } from "../drizzle/schema";
+import { InsertUser, users, projects, tasks, subtasks, projectMembers, comments, tasksWorkload, userCapacity, espacos, espacoMembros, User, Project, Task, Subtask, ProjectMember, Comment, TaskWorkload, UserCapacity, Espaco, EspacoMembro, InsertEspaco } from "../drizzle/schema";
 import { ENV } from './_core/env';
 
 
@@ -515,6 +515,14 @@ export async function setUserCapacity(data: { userId: number; period: "day" | "w
   const db = await getDb();
   if (!db) throw new Error("Database not available");
 
+  // Check if exists
+  const existing = await getUserCapacityByPeriod(data.userId, data.period, data.startDate, data.endDate);
+  if (existing) {
+    return db.update(userCapacity)
+      .set({ availableHours: data.availableHours.toString() as any, updatedAt: new Date() })
+      .where(eq(userCapacity.id, existing.id));
+  }
+
   return db.insert(userCapacity).values([{
     userId: data.userId,
     period: data.period,
@@ -573,3 +581,232 @@ export async function calculateUserWorkload(userId: number, startDate: Date, end
     return { committed: 0, available: 0, balance: 0, overloaded: false };
   }
 }
+
+export async function calculateTeamWorkload(startDate: Date, endDate: Date): Promise<any[]> {
+  const db = await getDb();
+  if (!db) return [];
+
+  const allUsers = await getAllUsers();
+  const results = [];
+
+  for (const user of allUsers) {
+    const workload = await calculateUserWorkload(user.id, startDate, endDate);
+    results.push({
+      user,
+      workload
+    });
+  }
+
+  return results;
+}
+
+// ─── Espaços ─────────────────────────────────────────────────────────────────
+
+export async function createEspaco(data: { name: string; description?: string; color?: string }, ownerId: number): Promise<Espaco> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const result = await db.insert(espacos).values({
+    name: data.name,
+    description: data.description ?? null,
+    color: data.color ?? "#6366f1",
+    ownerId,
+  }).returning();
+
+  const espaco = result[0];
+
+  // Auto-add owner as member with role 'owner'
+  await db.insert(espacoMembros).values({
+    espacoId: espaco.id,
+    userId: ownerId,
+    role: "owner",
+  });
+
+  return espaco;
+}
+
+export async function getUserEspacos(userId: number): Promise<Espaco[]> {
+  const db = await getDb();
+  if (!db) return [];
+
+  // Return all espacos where user is a member
+  const memberships = await db
+    .select({ espacoId: espacoMembros.espacoId })
+    .from(espacoMembros)
+    .where(eq(espacoMembros.userId, userId));
+
+  if (memberships.length === 0) return [];
+
+  const ids = memberships.map(m => m.espacoId);
+  return db.select().from(espacos).where(inArray(espacos.id, ids));
+}
+
+export async function getAllEspacos(): Promise<Espaco[]> {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(espacos);
+}
+
+export async function getEspacoById(id: number): Promise<Espaco | null> {
+  const db = await getDb();
+  if (!db) return null;
+  const result = await db.select().from(espacos).where(eq(espacos.id, id)).limit(1);
+  return result[0] ?? null;
+}
+
+export async function updateEspaco(id: number, data: { name?: string; description?: string; color?: string }): Promise<Espaco> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const updateData: Record<string, unknown> = { updatedAt: new Date() };
+  if (data.name !== undefined) updateData.name = data.name;
+  if (data.description !== undefined) updateData.description = data.description;
+  if (data.color !== undefined) updateData.color = data.color;
+
+  const result = await db.update(espacos).set(updateData).where(eq(espacos.id, id)).returning();
+  if (!result[0]) throw new Error("Espaço não encontrado");
+  return result[0];
+}
+
+export async function deleteEspaco(id: number): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.delete(espacoMembros).where(eq(espacoMembros.espacoId, id));
+  await db.delete(espacos).where(eq(espacos.id, id));
+}
+
+export async function getEspacoMembros(espacoId: number): Promise<(EspacoMembro & { user: User })[]> {
+  const db = await getDb();
+  if (!db) return [];
+
+  const membros = await db.select().from(espacoMembros).where(eq(espacoMembros.espacoId, espacoId));
+  const result = [];
+  for (const m of membros) {
+    const user = await getUserById(m.userId);
+    if (user) result.push({ ...m, user });
+  }
+  return result;
+}
+
+export async function addEspacoMembro(espacoId: number, userId: number, role: "owner" | "admin" | "member" = "member"): Promise<EspacoMembro> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  // Check if already a member
+  const existing = await db
+    .select()
+    .from(espacoMembros)
+    .where(and(eq(espacoMembros.espacoId, espacoId), eq(espacoMembros.userId, userId)))
+    .limit(1);
+
+  if (existing.length > 0) {
+    // Update role
+    const updated = await db
+      .update(espacoMembros)
+      .set({ role })
+      .where(and(eq(espacoMembros.espacoId, espacoId), eq(espacoMembros.userId, userId)))
+      .returning();
+    return updated[0];
+  }
+
+  const result = await db.insert(espacoMembros).values({ espacoId, userId, role }).returning();
+  return result[0];
+}
+
+export async function removeEspacoMembro(espacoId: number, userId: number): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.delete(espacoMembros).where(
+    and(eq(espacoMembros.espacoId, espacoId), eq(espacoMembros.userId, userId))
+  );
+}
+
+export async function getEspacoUserRole(espacoId: number, userId: number): Promise<"owner" | "admin" | "member" | null> {
+  const db = await getDb();
+  if (!db) return null;
+  const result = await db
+    .select()
+    .from(espacoMembros)
+    .where(and(eq(espacoMembros.espacoId, espacoId), eq(espacoMembros.userId, userId)))
+    .limit(1);
+  return result[0]?.role ?? null;
+}
+
+export async function getEspacoListas(espacoId: number): Promise<Project[]> {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(projects).where(eq(projects.espacoId, espacoId));
+}
+
+export async function createLista(data: { name: string; description?: string; espacoId: number; ownerId: number }): Promise<Project> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const result = await db.insert(projects).values({
+    name: data.name,
+    description: data.description ?? null,
+    espacoId: data.espacoId,
+    ownerId: data.ownerId,
+    status: "active",
+  }).returning();
+
+  return result[0];
+}
+
+/**
+ * Migrate existing projects to a default Espaço
+ * Called on server startup if there are projects without espacoId
+ */
+export async function migrateToEspacos(): Promise<void> {
+  const db = await getDb();
+  if (!db) return;
+
+  // Check if there are un-migrated projects
+  const allProjects = await db.select().from(projects);
+  const unmigrated = allProjects.filter(p => !p.espacoId);
+  if (unmigrated.length === 0) return;
+
+  console.log(`[Migration] Migrating ${unmigrated.length} projects to Espaços...`);
+
+  // Find or create a default Espaço
+  const allEspacosList = await db.select().from(espacos).limit(1);
+  let defaultEspaco = allEspacosList[0];
+
+  if (!defaultEspaco) {
+    // Get first admin user
+    const adminUsers = await db.select().from(users).where(eq(users.role, "admin")).limit(1);
+    const adminUser = adminUsers[0];
+    if (!adminUser) {
+      console.warn("[Migration] No admin user found, skipping migration");
+      return;
+    }
+
+    const created = await db.insert(espacos).values({
+      name: "Espaço Principal",
+      description: "Espaço padrão migrado automaticamente",
+      color: "#6366f1",
+      ownerId: adminUser.id,
+    }).returning();
+
+    defaultEspaco = created[0];
+
+    // Add admin as owner member
+    await db.insert(espacoMembros).values({
+      espacoId: defaultEspaco.id,
+      userId: adminUser.id,
+      role: "owner",
+    });
+
+    console.log(`[Migration] Created default Espaço: "${defaultEspaco.name}"`);
+  }
+
+  // Assign all un-migrated projects to the default espaco
+  if (unmigrated.length > 0) {
+    await db.update(projects)
+      .set({ espacoId: defaultEspaco.id })
+      .where(inArray(projects.id, unmigrated.map(p => p.id)));
+
+    console.log(`[Migration] Migrated ${unmigrated.length} projects to Espaço "${defaultEspaco.name}"`);
+  }
+}
+

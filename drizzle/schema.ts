@@ -1,6 +1,31 @@
 import { integer, sqliteTable, text, real } from "drizzle-orm/sqlite-core";
 import { relations, sql } from "drizzle-orm";
 
+// ─── Espaços (Workspaces) ────────────────────────────────────────────────────
+export const espacos = sqliteTable("espacos", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  description: text("description"),
+  color: text("color").notNull().default("#6366f1"),
+  ownerId: integer("ownerId").notNull(),
+  createdAt: integer("createdAt", { mode: "timestamp" }).default(sql`(strftime('%s', 'now'))`).notNull(),
+  updatedAt: integer("updatedAt", { mode: "timestamp" }).default(sql`(strftime('%s', 'now'))`).notNull(),
+});
+
+export type Espaco = typeof espacos.$inferSelect;
+export type InsertEspaco = typeof espacos.$inferInsert;
+
+export const espacoMembros = sqliteTable("espacoMembros", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  espacoId: integer("espacoId").notNull(),
+  userId: integer("userId").notNull(),
+  role: text("role", { enum: ["owner", "admin", "member"] }).default("member").notNull(),
+  createdAt: integer("createdAt", { mode: "timestamp" }).default(sql`(strftime('%s', 'now'))`).notNull(),
+});
+
+export type EspacoMembro = typeof espacoMembros.$inferSelect;
+export type InsertEspacoMembro = typeof espacoMembros.$inferInsert;
+
 export const users = sqliteTable("users", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   openId: text("openId").notNull().unique(),
@@ -22,6 +47,7 @@ export const projects = sqliteTable("projects", {
   description: text("description"),
   status: text("status", { enum: ["active", "archived"] }).default("active").notNull(),
   ownerId: integer("ownerId").notNull(),
+  espacoId: integer("espacoId"),
   createdAt: integer("createdAt", { mode: "timestamp" }).default(sql`(strftime('%s', 'now'))`).notNull(),
   updatedAt: integer("updatedAt", { mode: "timestamp" }).default(sql`(strftime('%s', 'now'))`).notNull(),
 });
@@ -115,12 +141,38 @@ export const usersRelationsUpdated = relations(users, ({ many }) => ({
   assignedSubtasks: many(subtasks),
   comments: many(comments),
   capacity: many(userCapacity),
+  ownedEspacos: many(espacos),
+  espacoMembros: many(espacoMembros),
+}));
+
+export const espacosRelations = relations(espacos, ({ one, many }) => ({
+  owner: one(users, {
+    fields: [espacos.ownerId],
+    references: [users.id],
+  }),
+  membros: many(espacoMembros),
+  listas: many(projects),
+}));
+
+export const espacoMembrosRelations = relations(espacoMembros, ({ one }) => ({
+  espaco: one(espacos, {
+    fields: [espacoMembros.espacoId],
+    references: [espacos.id],
+  }),
+  user: one(users, {
+    fields: [espacoMembros.userId],
+    references: [users.id],
+  }),
 }));
 
 export const projectsRelations = relations(projects, ({ one, many }) => ({
   owner: one(users, {
     fields: [projects.ownerId],
     references: [users.id],
+  }),
+  espaco: one(espacos, {
+    fields: [projects.espacoId],
+    references: [espacos.id],
   }),
   members: many(projectMembers),
   tasks: many(tasks),

@@ -13,8 +13,9 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export default function ProjectDetail() {
-  const [, params] = useRoute("/projects/:projectId");
+  const [, params] = useRoute("/espacos/:espacoId/listas/:projectId");
   const projectId = parseInt(params?.projectId || "0");
+  const espacoId = parseInt(params?.espacoId || "0");
   const [openDialog, setOpenDialog] = useState(false);
   const [newTaskTitle, setNewTaskTitle] = useState("");
   const [newTaskDescription, setNewTaskDescription] = useState("");
@@ -59,14 +60,14 @@ export default function ProjectDetail() {
   };
 
   const handleDeleteProject = async () => {
-    if (!confirm("Tem certeza que deseja excluir este projeto?")) return;
+    if (!confirm("Tem certeza que deseja excluir esta lista?")) return;
 
     try {
       await deleteProjectMutation.mutateAsync({ projectId });
-      toast.success("Projeto excluído!");
-      window.location.href = "/projects";
+      toast.success("Lista excluída!");
+      window.location.href = "/";
     } catch (error: any) {
-      toast.error(error.message || "Erro ao excluir projeto");
+      toast.error(error.message || "Erro ao excluir lista");
     }
   };
 
@@ -95,7 +96,7 @@ export default function ProjectDetail() {
   if (!project) {
     return (
       <div className="p-8 space-y-4">
-        <Link href="/projects">
+        <Link href="/">
           <Button variant="outline">
             <ArrowLeft className="mr-2 h-4 w-4" />
             Voltar
@@ -103,7 +104,7 @@ export default function ProjectDetail() {
         </Link>
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12">
-            <p className="text-muted-foreground">Projeto não encontrado</p>
+            <p className="text-muted-foreground">Lista não encontrada</p>
           </CardContent>
         </Card>
       </div>
@@ -114,17 +115,18 @@ export default function ProjectDetail() {
     <div className="space-y-6 p-8">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <Link href="/projects">
-          <Button variant="outline">
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Voltar
-          </Button>
-        </Link>
+        <div className="flex items-center gap-4">
+          <Link href={`/espacos/${espacoId}/listas/${projectId}/kanban`}>
+            <Button variant="outline">
+              Ver Kanban
+            </Button>
+          </Link>
+        </div>
         <div className="flex gap-2">
-          <Link href={`/projects/${projectId}/members`}>
+          <Link href={`/espacos/${espacoId}/listas/${projectId}/members`}>
             <Button variant="outline">
               <Users className="mr-2 h-4 w-4" />
-              Membros
+              Membros do Espaço
             </Button>
           </Link>
           <Button
@@ -133,7 +135,7 @@ export default function ProjectDetail() {
             disabled={deleteProjectMutation.isPending}
           >
             <Trash2 className="mr-2 h-4 w-4" />
-            Excluir Projeto
+            Excluir Lista
           </Button>
         </div>
       </div>
@@ -162,7 +164,7 @@ export default function ProjectDetail() {
             <DialogContent>
               <DialogHeader>
                 <DialogTitle>Nova Tarefa</DialogTitle>
-                <DialogDescription>Crie uma nova tarefa para este projeto</DialogDescription>
+                <DialogDescription>Crie uma nova tarefa para esta lista</DialogDescription>
               </DialogHeader>
               <div className="space-y-4">
                 <div>
@@ -223,13 +225,13 @@ export default function ProjectDetail() {
         ) : tasks.length === 0 ? (
           <Card>
             <CardContent className="flex flex-col items-center justify-center py-12">
-              <p className="text-muted-foreground">Nenhuma tarefa neste projeto</p>
+              <p className="text-muted-foreground">Nenhuma tarefa nesta lista</p>
             </CardContent>
           </Card>
         ) : (
           <div className="space-y-3">
             {tasks.map((task: any) => (
-              <Link key={task.id} href={`/tasks/${projectId}/${task.id}`}>
+              <Link key={task.id} href={`/espacos/${espacoId}/listas/${projectId}/tarefas/${task.id}`}>
                 <Card className="p-4 cursor-pointer hover:shadow-lg transition-shadow">
                   <div className="flex items-start justify-between">
                     <div className="flex-1">

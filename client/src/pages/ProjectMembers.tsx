@@ -11,8 +11,9 @@ import { Loader2, Plus, Trash2, ArrowLeft } from "lucide-react";
 import { Link } from "wouter";
 
 export default function ProjectMembers() {
-  const [, params] = useRoute("/projects/:projectId/members");
+  const [, params] = useRoute("/espacos/:espacoId/listas/:projectId/members");
   const projectId = parseInt(params?.projectId || "0");
+  const espacoId = parseInt(params?.espacoId || "0");
   
   const [newMemberEmail, setNewMemberEmail] = useState("");
   const [newMemberRole, setNewMemberRole] = useState<"member" | "owner">("member");
@@ -88,7 +89,7 @@ export default function ProjectMembers() {
   if (!project) {
     return (
       <div className="py-12 text-center">
-        <p className="text-muted-foreground">Projeto não encontrado</p>
+        <p className="text-muted-foreground">Lista não encontrada</p>
       </div>
     );
   }
@@ -97,14 +98,14 @@ export default function ProjectMembers() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
-          <Link href={`/projects/${projectId}`}>
+          <Link href={`/espacos/${espacoId}/listas/${projectId}`}>
             <button className="text-muted-foreground hover:text-foreground">
               <ArrowLeft className="h-5 w-5" />
             </button>
           </Link>
           <div>
             <h1 className="text-3xl font-bold text-foreground">{project.name}</h1>
-            <p className="text-muted-foreground">Gerenciar membros do projeto</p>
+            <p className="text-muted-foreground">Membros da equipe (herdados do Espaço e específicos da Lista)</p>
           </div>
         </div>
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>

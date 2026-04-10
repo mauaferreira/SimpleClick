@@ -14,6 +14,7 @@ import Workload from "./pages/Workload";
 import ProjectMembers from "./pages/ProjectMembers";
 import Login from "./pages/Login";
 import Users from "./pages/Users";
+import Espacos from "./pages/Espacos";
 import AppLayout from "./components/AppLayout";
 import { useAuth } from "./_core/hooks/useAuth";
 import { Loader2 } from "lucide-react";
@@ -41,12 +42,18 @@ function Router() {
     <AppLayout>
       <Switch>
         <Route path="/" component={Home} />
+        
+        {/* Nova hierarquia: Espaço -> Lista -> Tarefa */}
+        <Route path="/espacos" component={Espacos} />
+        <Route path="/espacos/:espacoId/listas/:projectId" component={ProjectDetail} />
+        <Route path="/espacos/:espacoId/listas/:projectId/kanban" component={ProjectKanban} />
+        <Route path="/espacos/:espacoId/listas/:projectId/members" component={ProjectMembers} />
+        <Route path="/espacos/:espacoId/listas/:projectId/tarefas/:taskId" component={TaskDetail} />
+
+        {/* Rotas legadas (redirecionarão ou darão 404 posteriormente) */}
         <Route path="/projects" component={Projects} />
-        <Route path="/projects/:projectId" component={ProjectDetail} />
-        <Route path="/projects/:projectId/kanban" component={ProjectKanban} />
-        <Route path="/projects/:projectId/members" component={ProjectMembers} />
         <Route path="/tasks" component={Tasks} />
-        <Route path="/tasks/:projectId/:taskId" component={TaskDetail} />
+        
         <Route path="/workload" component={Workload} />
         <Route path="/users" component={Users} />
         <Route path="/404" component={NotFound} />
